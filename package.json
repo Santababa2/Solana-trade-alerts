@@ -1,13 +1,11 @@
-
 {
   "name": "solana-trade-alerts",
   "version": "1.0.0",
   "type": "module",
   "scripts": {
     "start": "node server.js"
-  },
-  "dependencies": {
-    "express": "^4.21.2",
-    "resend": "^4.8.0"
-  }
+"dependencies": {
+  "express": "^4.21.2",
+  "resend": "^4.8.0",
+  "@supabase/supabase-js": "^2.57.0"
 }
