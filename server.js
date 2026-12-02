@@ -1,11 +1,20 @@
 
 import express from "express";
 import { Resend } from "resend";
+import { createClient } from "@supabase/supabase-js";
 
 const app = express();
 app.use(express.json());
 
 const resend = new Resend(process.env.RESEND_API_KEY);
+
+const supabase = createClient(
+  process.env.SUPABASE_URL,
+  process.env.SUPABASE_SERVICE_ROLE_KEY
+);
+
+const EMAIL_TO = "santababa.project@gmail.com";
+const SOL_MINT = "So11111111111111111111111111111111111111112";
 
 app.get("/", (req, res) => {
   res.send("Solana Trade Alerts is running!");
@@ -13,27 +22,97 @@ app.get("/", (req, res) => {
 
 app.post("/helius", async (req, res) => {
   try {
-    const data = req.body;
+    const transactions = Array.isArray(req.body)
+      ? req.body
+      : [req.body];
 
-    console.log("Helius notification received:", data);
+    for (const tx of transactions) {
+      if (tx.type !== "SWAP" || tx.transactionError) {
+        continue;
+      }
 
-    const result = await resend.emails.send({
-      from: "Solana Alerts <onboarding@resend.dev>",
-      to: ["santababa.project@gmail.com"],
-      subject: "Solana Trade Alert - New Activity",
-      html: `
-        <h2>Solana Trade Alert</h2>
-        <p>A new Solana notification was received.</p>
-        <pre>${JSON.stringify(data, null, 2)}</pre>
-      `
-    });
+      if (tx.source && tx.source !== "PUMP_FUN") {
+        continue;
+      }
 
-    console.log("Email result:", result);
+      const transfers = tx.tokenTransfers || [];
 
-    res.status(200).send("Notification received");
+      const mints = [
+        ...new Set(
+          transfers
+            .map((transfer) => transfer.mint)
+            .filter(
+              (mint) =>
+                typeof mint === "string" &&
+                mint.length >= 32 &&
+                mint.length <= 44 &&
+                mint !== SOL_MINT
+            )
+        )
+      ];
+
+      for (const mint of mints) {
+        const tradeTime = tx.timestamp
+          ? new Date(tx.timestamp * 1000).toISOString()
+          : new Date().toISOString();
+
+        // Save the token only if its mint address is new.
+        const { error: insertError } = await supabase
+          .from("detected_tokens")
+          .insert({
+            mint_address: mint,
+            token_name: null,
+            symbol: null,
+            first_trade_at: tradeTime
+          });
+
+        // A duplicate mint address means this token was already detected.
+        if (insertError) {
+          if (insertError.code === "23505") {
+            console.log("Duplicate token ignored:", mint);
+            continue;
+          }
+
+          console.error("Supabase insert error:", insertError);
+          continue;
+        }
+
+        console.log("New token detected:", mint);
+
+        try {
+          const result = await resend.emails.send({
+            from: "Solana Alerts <onboarding@resend.dev>",
+            to: [EMAIL_TO],
+            subject: "New Pump.fun Token Detected",
+            html: `
+              <h2>New Solana Token Detected</h2>
+              <p><strong>Mint address:</strong> ${mint}</p>
+              <p><strong>First detected trade:</strong> ${tradeTime}</p>
+              <p>
+                <a href="https://pump.fun/coin/${mint}">
+                  View token on Pump.fun
+                </a>
+              </p>
+            `
+          });
+
+          console.log("Email result:", result);
+        } catch (emailError) {
+          console.error("Email sending failed:", emailError);
+
+          // Remove the record so a later notification can retry the email.
+          await supabase
+            .from("detected_tokens")
+            .delete()
+            .eq("mint_address", mint);
+        }
+      }
+    }
+
+    res.status(200).send("Webhook processed");
   } catch (error) {
-    console.error("Notification error:", error);
-    res.status(500).send("Error processing notification");
+    console.error("Webhook processing error:", error);
+    res.status(500).send("Error processing webhook");
   }
 });
 
