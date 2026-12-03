@@ -99,12 +99,6 @@ app.post("/helius", async (req, res) => {
           console.log("Email result:", result);
         } catch (emailError) {
           console.error("Email sending failed:", emailError);
-
-          // Remove the record so a later notification can retry the email.
-          await supabase
-            .from("detected_tokens")
-            .delete()
-            .eq("mint_address", mint);
         }
       }
     }
