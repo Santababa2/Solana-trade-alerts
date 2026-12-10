@@ -50,8 +50,22 @@ for (const tx of transactions) {
   console.log("TRANSACTION FIELDS:", Object.keys(tx));
   console.log("TYPE:", tx.type);
   console.log("SOURCE:", tx.source);
-  console.log("TOKEN TRANSFERS:", tx.tokenTransfers);
   console.log("TRANSACTION ERROR:", tx.transactionError);
+
+  console.log(
+    "INSTRUCTIONS:",
+    JSON.stringify(tx.instructions ?? [], null, 2)
+  );
+
+  console.log(
+    "EVENTS:",
+    JSON.stringify(tx.events ?? {}, null, 2)
+  );
+
+  console.log(
+    "ACCOUNT DATA:",
+    JSON.stringify(tx.accountData ?? [], null, 2)
+  );
 }
 
     for (const tx of transactions) {
