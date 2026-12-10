@@ -14,12 +14,30 @@ const supabase = createClient(
 );
 
 const EMAIL_TO = "santababa.project@gmail.com";
+const EMAIL_FROM = "Solana Alerts <onboarding@resend.dev>";
 const SOL_MINT = "So11111111111111111111111111111111111111112";
 
+const EMAIL_INTERVAL = 15 * 60 * 1000;
+const EMAIL_BATCH_SIZE = 100;
+
+let emailSending = false;
+
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (char) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  })[char]);
+}
+
+// Homepage
 app.get("/", (req, res) => {
   res.send("Solana Trade Alerts is running!");
 });
 
+// Helius webhook
 app.post("/helius", async (req, res) => {
   try {
     const transactions = Array.isArray(req.body)
@@ -56,7 +74,7 @@ app.post("/helius", async (req, res) => {
           ? new Date(tx.timestamp * 1000).toISOString()
           : new Date().toISOString();
 
-        // Save the token only if its mint address is new.
+        // Save only genuinely new token addresses.
         const { error: insertError } = await supabase
           .from("detected_tokens")
           .insert({
@@ -66,7 +84,6 @@ app.post("/helius", async (req, res) => {
             first_trade_at: tradeTime
           });
 
-        // A duplicate mint address means this token was already detected.
         if (insertError) {
           if (insertError.code === "23505") {
             console.log("Duplicate token ignored:", mint);
@@ -79,26 +96,20 @@ app.post("/helius", async (req, res) => {
 
         console.log("New token detected:", mint);
 
-        try {
-          const result = await resend.emails.send({
-            from: "Solana Alerts <onboarding@resend.dev>",
-            to: [EMAIL_TO],
-            subject: "New Pump.fun Token Detected",
-            html: `
-              <h2>New Solana Token Detected</h2>
-              <p><strong>Mint address:</strong> ${mint}</p>
-              <p><strong>First detected trade:</strong> ${tradeTime}</p>
-              <p>
-                <a href="https://pump.fun/coin/${mint}">
-                  View token on Pump.fun
-                </a>
-              </p>
-            `
+        // Add the new token to the persistent email queue.
+        const { error: queueError } = await supabase
+          .from("token_email_queue")
+          .insert({
+            mint_address: mint,
+            token_name: null,
+            symbol: null,
+            first_trade_at: tradeTime
           });
 
-          console.log("Email result:", result);
-        } catch (emailError) {
-          console.error("Email sending failed:", emailError);
+        if (queueError) {
+          console.error("Email queue insert error:", queueError);
+        } else {
+          console.log("Token added to email queue:", mint);
         }
       }
     }
@@ -110,29 +121,145 @@ app.post("/helius", async (req, res) => {
   }
 });
 
-const PORT = process.env.PORT || 3000;
+// Send one summary email containing up to 100 pending tokens.
+async function sendSummaryEmail() {
+  if (emailSending) {
+    console.log("Previous email batch is still processing.");
+    return;
+  }
 
+  emailSending = true;
 
-app.listen(PORT, () => {
-  console.log(`Server running on port ${PORT}`);
+  try {
+    const { data: tokens, error: fetchError } = await supabase
+      .from("token_email_queue")
+      .select(
+        "id,mint_address,token_name,symbol,first_trade_at,queued_at"
+      )
+      .is("sent_at", null)
+      .order("queued_at", { ascending: true })
+      .limit(EMAIL_BATCH_SIZE);
 
-  // Test Supabase database connection
-  (async () => {
-    const { count, error } = await supabase
-      .from("detected_tokens")
-      .select("mint_address", {
-        count: "exact",
-        head: true
-      });
+    if (fetchError) {
+      console.error("Email queue read error:", fetchError);
+      return;
+    }
 
-    if (error) {
-      console.error("Supabase connection check failed:", error.message);
+    if (!tokens || tokens.length === 0) {
+      console.log("No pending token notifications.");
+      return;
+    }
+
+    const rows = tokens.map((token) => {
+      const name = escapeHtml(token.token_name || "Unknown");
+      const symbol = escapeHtml(token.symbol || "N/A");
+      const mint = escapeHtml(token.mint_address);
+      const time = escapeHtml(token.first_trade_at || "N/A");
+
+      return `
+        <tr>
+          <td>${name}</td>
+          <td>${symbol}</td>
+          <td>${mint}</td>
+          <td>${time}</td>
+          <td>
+            <a href="https://pump.fun/coin/${encodeURIComponent(token.mint_address)}">
+              View on Pump.fun
+            </a>
+          </td>
+        </tr>
+      `;
+    }).join("");
+
+    const html = `
+      <h2>Solana Token Detection Summary</h2>
+      <p>New unique tokens detected: <strong>${tokens.length}</strong></p>
+      <p>These tokens were collected during the notification period.</p>
+      <table border="1" cellpadding="7" cellspacing="0">
+        <thead>
+          <tr>
+            <th>Token</th>
+            <th>Symbol</th>
+            <th>Mint Address</th>
+            <th>First Trade</th>
+            <th>Link</th>
+          </tr>
+        </thead>
+        <tbody>${rows}</tbody>
+      </table>
+      <p>Solana Trade Alerts</p>
+    `;
+
+    const { data, error: emailError } = await resend.emails.send({
+      from: EMAIL_FROM,
+      to: [EMAIL_TO],
+      subject: `${tokens.length} New Solana Tokens Detected`,
+      html
+    });
+
+    if (emailError) {
+      console.error("Summary email failed:", emailError);
+      return;
+    }
+
+    if (!data?.id) {
+      console.error("Email response did not include a message ID.");
+      return;
+    }
+
+    console.log("Summary email accepted by Resend:", data.id);
+
+    // Mark tokens as sent only after Resend accepts the email.
+    const tokenIds = tokens.map((token) => token.id);
+
+    const { error: updateError } = await supabase
+      .from("token_email_queue")
+      .update({ sent_at: new Date().toISOString() })
+      .in("id", tokenIds)
+      .is("sent_at", null);
+
+    if (updateError) {
+      console.error("Could not mark email queue records as sent:", updateError);
     } else {
       console.log(
-        "Supabase connection successful. Token records:",
-        count
+        "Summary email processed. Tokens marked as sent:",
+        tokens.length
       );
     }
-  })();
-});
+  } catch (error) {
+    console.error("Summary email processing error:", error);
+  } finally {
+    emailSending = false;
+  }
+}
 
+const PORT = process.env.PORT || 3000;
+
+app.listen(PORT, async () => {
+  console.log(`Server running on port ${PORT}`);
+
+  // Verify database access.
+  const { count, error } = await supabase
+    .from("detected_tokens")
+    .select("mint_address", {
+      count: "exact",
+      head: true
+    });
+
+  if (error) {
+    console.error("Supabase connection check failed:", error.message);
+  } else {
+    console.log(
+      "Supabase connection successful. Token records:",
+      count
+    );
+  }
+
+  console.log("Email summary interval: 15 minutes.");
+  console.log("Maximum tokens per summary email:", EMAIL_BATCH_SIZE);
+
+  // Check for pending email notifications every 15 minutes.
+  setInterval(() => {
+    sendSummaryEmail();
+  }, EMAIL_INTERVAL);
+});
