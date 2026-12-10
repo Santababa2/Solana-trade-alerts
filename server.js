@@ -112,6 +112,27 @@ app.post("/helius", async (req, res) => {
 
 const PORT = process.env.PORT || 3000;
 
+
 app.listen(PORT, () => {
   console.log(`Server running on port ${PORT}`);
+
+  // Test Supabase database connection
+  (async () => {
+    const { count, error } = await supabase
+      .from("detected_tokens")
+      .select("mint_address", {
+        count: "exact",
+        head: true
+      });
+
+    if (error) {
+      console.error("Supabase connection check failed:", error.message);
+    } else {
+      console.log(
+        "Supabase connection successful. Token records:",
+        count
+      );
+    }
+  })();
 });
+
