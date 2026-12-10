@@ -44,6 +44,8 @@ app.post("/helius", async (req, res) => {
     const transactions = Array.isArray(req.body)
       ? req.body
       : [req.body];
+    console.log("HELIUS PAYLOAD:", JSON.stringify(req.body).slice(0, 2000));
+console.log("TRANSACTIONS RECEIVED:", transactions.length);
 
     for (const tx of transactions) {
       if (tx.type !== "SWAP" || tx.transactionError) {
