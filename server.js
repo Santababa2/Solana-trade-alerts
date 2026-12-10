@@ -40,6 +40,7 @@ app.get("/", (req, res) => {
 // Helius webhook
 app.post("/helius", async (req, res) => {
   try {
+    console.log("HELIUS WEBHOOK RECEIVED:", new Date().toISOString());
     const transactions = Array.isArray(req.body)
       ? req.body
       : [req.body];
