@@ -308,6 +308,7 @@ async function sendSummaryEmail() {
 const PORT = process.env.PORT || 3000;
 
 app.listen(PORT, async () => {
+  await inspectPumpFunTransaction();
   console.log(`Server running on port ${PORT}`);
 
   // Verify database access.
