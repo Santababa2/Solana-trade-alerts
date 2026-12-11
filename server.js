@@ -59,7 +59,7 @@ async function inspectPumpFunTransaction() {
           signature,
           {
             encoding: "jsonParsed",
-            maxSupportedTransactionVersion: 0
+            maxSupportedTransactionVersion: 1
           }
         ]
       })
