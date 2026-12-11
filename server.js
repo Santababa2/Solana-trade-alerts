@@ -306,7 +306,8 @@ async function sendSummaryEmail() {
 }
 
 
-// Raw Helius webhook for Pump.fun launch investigation
+
+ // Raw Helius webhook for Pump.fun launch investigation
 app.post("/helius-raw", (req, res) => {
   const transactions = Array.isArray(req.body)
     ? req.body
@@ -324,24 +325,14 @@ app.post("/helius-raw", (req, res) => {
       tx?.transaction?.message?.instructions?.length ?? "Not found"
     );
 
-    // NEW: Display the raw instructions
     console.log(
       "RAW INSTRUCTIONS:",
-      JSON.stringify(
-        tx?.transaction?.message?.instructions ?? [],
-        null,
-        2
-      )
+      JSON.stringify(tx?.transaction?.message?.instructions ?? [], null, 2)
     );
 
-    // NEW: Display the transaction account keys
     console.log(
       "RAW ACCOUNT KEYS:",
-      JSON.stringify(
-        tx?.transaction?.message?.accountKeys ?? [],
-        null,
-        2
-      )
+      JSON.stringify(tx?.transaction?.message?.accountKeys ?? [], null, 2)
     );
 
     console.log("TRANSACTION ERROR:", tx?.meta?.err ?? null);
@@ -350,25 +341,6 @@ app.post("/helius-raw", (req, res) => {
   res.status(200).send("Raw webhook received");
 });
 
-  const transactions = Array.isArray(req.body)
-    ? req.body
-    : [req.body];
-
-  console.log("RAW HELIUS WEBHOOK RECEIVED");
-  console.log("RAW TRANSACTIONS:", transactions.length);
-
-  for (const tx of transactions) {
-    console.log("RAW TRANSACTION FIELDS:", Object.keys(tx || {}));
-    console.log("SIGNATURES:", tx?.transaction?.signatures || []);
-    console.log(
-      "INSTRUCTION COUNT:",
-      tx?.transaction?.message?.instructions?.length ?? "Not found"
-    );
-    console.log("TRANSACTION ERROR:", tx?.meta?.err ?? null);
-  }
-
-  res.status(200).send("Raw webhook received");
-});const PORT = process.env.PORT || 3000;
 
 app.listen(PORT, async () => {
 
