@@ -37,6 +37,52 @@ app.get("/", (req, res) => {
   res.send("Solana Trade Alerts is running!");
 });
 
+
+async function inspectPumpFunTransaction() {
+  const signature =
+    "2a9aKajmWvZSczskcScQXYD1gdT435f1LfALtNDq2HUSe96ydBYD4TEXxqcPkwUKXypqBwdcqkumwqRJDurnjFgz";
+
+  try {
+    const rpcUrl = process.env.HELIUS_WSS_URL.replace(
+      /^wss:/,
+      "https:"
+    );
+
+    const response = await fetch(rpcUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "getTransaction",
+        params: [
+          signature,
+          {
+            encoding: "jsonParsed",
+            maxSupportedTransactionVersion: 0
+          }
+        ]
+      })
+    });
+
+    const result = await response.json();
+
+    if (result.error || !result.result) {
+      console.error("Transaction lookup failed:", result.error || "No result");
+      return;
+    }
+
+    const message = result.result.transaction.message;
+
+    console.log("PUMPFUN TRANSACTION INSPECTED:", signature);
+    console.log("ACCOUNT KEYS:", JSON.stringify(message.accountKeys));
+    console.log("TOP-LEVEL INSTRUCTIONS:", JSON.stringify(message.instructions));
+    console.log("INNER INSTRUCTIONS:", JSON.stringify(result.result.meta?.innerInstructions));
+  } catch (error) {
+    console.error("Transaction inspection error:", error.message);
+  }
+}
+
 // Helius webhook
 app.post("/helius", async (req, res) => {
   try {
