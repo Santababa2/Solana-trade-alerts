@@ -48,6 +48,7 @@ console.log("TRANSACTIONS RECEIVED:", transactions.length);
 
 for (const tx of transactions) {
   console.log("TRANSACTION FIELDS:", Object.keys(tx));
+  console.log("SIGNATURE:", tx.signature);
   console.log("TYPE:", tx.type);
   console.log("SIGNATURE:", tx.signature);
   console.log("SOURCE:", tx.source);
