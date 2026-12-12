@@ -336,7 +336,7 @@ function decodeBase58(value) {
 }
 
 // Raw Helius webhook: Pump.fun creation detection (logging only)
-app.post("/helius-raw", (req, res) => {
+app.post("/helius-raw", async (req, res) => {
   const transactions = Array.isArray(req.body)
     ? req.body
     : [req.body];
@@ -419,11 +419,57 @@ const accountKeys = [
         continue;
       }
 
-      console.log("PUMPFUN TOKEN CREATION DETECTED!");
-      console.log("INSTRUCTION:", instructionName);
-      console.log("MINT ADDRESS:", mint);
-      console.log("TRANSACTION SIGNATURE:", tx.transaction?.signatures?.[0]);
-      console.log("BLOCK TIME:", tx.blockTime);
+    
+const tokenTime = tx.blockTime
+  ? new Date(tx.blockTime * 1000).toISOString()
+  : new Date().toISOString();
+
+const { error: detectedError } = await supabase
+  .from("detected_tokens")
+  .upsert(
+    {
+      mint_address: mint,
+      token_name: null,
+      symbol: null,
+      first_trade_at: tokenTime
+    },
+    {
+      onConflict: "mint_address",
+      ignoreDuplicates: true
+    }
+  );
+
+if (detectedError) {
+  console.error("Detected token database error:", detectedError);
+  continue;
+}
+
+const { error: queueError } = await supabase
+  .from("token_email_queue")
+  .upsert(
+    {
+      mint_address: mint,
+      token_name: null,
+      symbol: null,
+      first_trade_at: tokenTime
+    },
+    {
+      onConflict: "mint_address",
+      ignoreDuplicates: true
+    }
+  );
+
+if (queueError) {
+  console.error("Pump.fun email queue error:", queueError);
+  continue;
+}
+
+console.log("PUMPFUN TOKEN CREATION SAVED!");
+console.log("INSTRUCTION:", instructionName);
+console.log("MINT ADDRESS:", mint);
+console.log("TRANSACTION SIGNATURE:", tx.transaction?.signatures?.[0]);
+console.log("BLOCK TIME:", tx.blockTime);
+
     }
   }
 
