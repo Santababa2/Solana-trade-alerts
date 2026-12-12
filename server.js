@@ -129,12 +129,15 @@ if (insertError && insertError.code === "23505") {
         // Add the new token to the persistent email queue.
         const { error: queueError } = await supabase
           .from("token_email_queue")
-          .insert({
+         .upsert({
             mint_address: mint,
             token_name: null,
             symbol: null,
             first_trade_at: tradeTime
-          });
+     }, {
+  onConflict: "mint_address",
+  ignoreDuplicates: true
+});
 
         if (queueError) {
           console.error("Email queue insert error:", queueError);
