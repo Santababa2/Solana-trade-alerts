@@ -307,7 +307,119 @@ async function sendSummaryEmail() {
 
 
 
- // Raw Helius webhook for Pump.fun launch investigation
+ 
+function decodeBase58(value) {
+  const alphabet =
+    "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+
+  let number = 0n;
+
+  for (const char of value) {
+    const digit = alphabet.indexOf(char);
+    if (digit < 0) return null;
+    number = number * 58n + BigInt(digit);
+  }
+
+  let hex = number.toString(16);
+  if (hex.length % 2) hex = "0" + hex;
+
+  const leadingZeros = value.match(/^1*/)?.[0].length || 0;
+  const decoded = number === 0n
+    ? Buffer.alloc(0)
+    : Buffer.from(hex, "hex");
+
+  return Buffer.concat([
+    Buffer.alloc(leadingZeros),
+    decoded
+  ]);
+}
+
+// Raw Helius webhook: Pump.fun creation detection (logging only)
+app.post("/helius-raw", (req, res) => {
+  const transactions = Array.isArray(req.body)
+    ? req.body
+    : [req.body];
+
+  const PUMP_PROGRAM =
+    "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P";
+
+  const CREATE_DISCRIMINATOR = [
+    24, 30, 200, 40, 5, 28, 7, 119
+  ];
+
+  const CREATE_V2_DISCRIMINATOR = [
+    214, 144, 76, 236, 95, 139, 49, 180
+  ];
+
+  console.log("RAW HELIUS WEBHOOK RECEIVED");
+
+  for (const tx of transactions) {
+    if (tx?.meta?.err) {
+      console.log("Failed transaction ignored.");
+      continue;
+    }
+
+    const message = tx?.transaction?.message;
+    const accountKeys = message?.accountKeys || [];
+    const instructions = message?.instructions || [];
+
+    const getAddress = (index) => {
+      const key = accountKeys[index];
+
+      if (typeof key === "string") return key;
+      return key?.pubkey || key?.toBase58?.() || null;
+    };
+
+    for (const instruction of instructions) {
+      const programId = getAddress(instruction.programIdIndex);
+
+      if (programId !== PUMP_PROGRAM) continue;
+
+      if (typeof instruction.data !== "string") continue;
+
+      const data = decodeBase58(instruction.data);
+
+      if (!data || data.length < 8) continue;
+
+      const discriminator = [...data.subarray(0, 8)];
+
+      let instructionName = null;
+
+      if (
+        discriminator.every(
+          (byte, i) => byte === CREATE_DISCRIMINATOR[i]
+        )
+      ) {
+        instructionName = "create";
+      } else if (
+        discriminator.every(
+          (byte, i) => byte === CREATE_V2_DISCRIMINATOR[i]
+        )
+      ) {
+        instructionName = "create_v2";
+      }
+
+      if (!instructionName) continue;
+
+      const mintIndex = instruction.accounts?.[0];
+      const mint = getAddress(mintIndex);
+
+      if (!mint) {
+        console.log("Creation instruction found, but mint is missing.");
+        continue;
+      }
+
+      console.log("PUMPFUN TOKEN CREATION DETECTED!");
+      console.log("INSTRUCTION:", instructionName);
+      console.log("MINT ADDRESS:", mint);
+      console.log("TRANSACTION SIGNATURE:", tx.transaction?.signatures?.[0]);
+      console.log("BLOCK TIME:", tx.blockTime);
+    }
+  }
+
+  res.status(200).send("Raw webhook processed");
+});
+
 app.post("/helius-raw", (req, res) => {
   const transactions = Array.isArray(req.body)
     ? req.body
