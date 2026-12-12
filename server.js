@@ -156,15 +156,16 @@ for (const tx of transactions) {
             first_trade_at: tradeTime
           });
 
-        if (insertError) {
-          if (insertError.code === "23505") {
-            console.log("Duplicate token ignored:", mint);
-            continue;
-          }
+       if (insertError && insertError.code !== "23505") {
+  console.error("Supabase insert error:", insertError);
+  continue;
+}
 
-          console.error("Supabase insert error:", insertError);
-          continue;
-        }
+if (insertError && insertError.code === "23505") {
+  console.log("Token already exists in detected_tokens:", mint);
+} else {
+  console.log("New token detected:", mint);
+}
 
         console.log("New token detected:", mint);
 
