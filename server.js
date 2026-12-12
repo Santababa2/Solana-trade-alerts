@@ -362,7 +362,14 @@ console.log("REQUEST BODY:", JSON.stringify(req.body).slice(0, 3000));
     }
 
     const message = tx?.transaction?.message;
-    const accountKeys = message?.accountKeys || [];
+    const staticAccountKeys = message?.accountKeys || [];
+const loadedAddresses = tx?.meta?.loadedAddresses || {};
+
+const accountKeys = [
+  ...staticAccountKeys,
+  ...(loadedAddresses.writable || []),
+  ...(loadedAddresses.readonly || [])
+];
     const instructions = message?.instructions || [];
 
     const getAddress = (index) => {
