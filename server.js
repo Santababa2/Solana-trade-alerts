@@ -312,7 +312,7 @@ app.post("/helius-raw", async (req, res) => {
   console.log("RAW HELIUS WEBHOOK RECEIVED");
 console.log("REQUEST BODY TYPE:", typeof req.body);
 console.log("REQUEST BODY IS ARRAY:", Array.isArray(req.body));
-console.log("REQUEST BODY:", JSON.stringify(req.body).slice(0, 3000));
+
   for (const tx of transactions) {
     if (tx?.meta?.err) {
       console.log("Failed transaction ignored.");
