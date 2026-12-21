@@ -297,6 +297,7 @@ function decodeBase58(value) {
 
 // Raw Helius webhook: Pump.fun creation detection (logging only)
 app.post("/helius-raw", async (req, res) => {
+  try {
   const transactions = Array.isArray(req.body)
     ? req.body
     : [req.body];
@@ -433,7 +434,11 @@ console.log("BLOCK TIME:", tx.blockTime);
     }
   }
 
-  res.status(200).send("Raw webhook processed");
+      res.status(200).send("Raw webhook processed");
+  } catch (error) {
+    console.error("Raw webhook processing error:", error);
+    res.status(500).send("Error processing raw webhook");
+  }
 });
 
 
